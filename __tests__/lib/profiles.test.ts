@@ -13,7 +13,8 @@ jest.mock('@/store/useDemoDataStore', () => ({
   useDemoDataStore: { getState: () => ({ addOrUpdateProfile: mockAddOrUpdateProfile }) },
 }));
 
-const mockEq = jest.fn();
+const mockSelect = jest.fn();
+const mockEq = jest.fn(() => ({ select: mockSelect }));
 const mockUpdate = jest.fn(() => ({ eq: mockEq }));
 const mockFrom = jest.fn(() => ({ update: mockUpdate }));
 const mockSupabase = { isSupabaseConfigured: true, supabase: { from: mockFrom } as unknown };
@@ -29,7 +30,7 @@ beforeEach(() => {
   mockSupabase.isSupabaseConfigured = true;
   mockSupabase.supabase = { from: mockFrom };
   mockAuthState.session = { userId: 'user-1', email: 'pat@example.com' };
-  mockEq.mockResolvedValue({ error: null });
+  mockSelect.mockResolvedValue({ data: [{ id: 'user-1' }], error: null });
 });
 
 describe('validateProfileEdit', () => {
@@ -63,8 +64,14 @@ describe('updateOwnProfile', () => {
   });
 
   it('surfaces a Supabase error and leaves the stored profile alone', async () => {
-    mockEq.mockResolvedValue({ error: { message: 'permission denied' } });
+    mockSelect.mockResolvedValue({ data: null, error: { message: 'permission denied' } });
     await expect(updateOwnProfile({ fullName: 'Pat Lee', phone: '' })).rejects.toThrow('permission denied');
+    expect(mockSetSessionData).not.toHaveBeenCalled();
+  });
+
+  it('does not report success when no row was updated', async () => {
+    mockSelect.mockResolvedValue({ data: [], error: null });
+    await expect(updateOwnProfile({ fullName: 'Pat Lee', phone: '' })).rejects.toThrow(/Could not save/);
     expect(mockSetSessionData).not.toHaveBeenCalled();
   });
 

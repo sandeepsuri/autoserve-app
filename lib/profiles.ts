@@ -57,11 +57,14 @@ export async function updateOwnProfile(input: ProfileEditInput): Promise<UserPro
   const { fullName, phone } = result.value;
 
   if (isSupabaseConfigured && supabase) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .update({ full_name: fullName, phone })
-      .eq('id', session.userId);
+      .eq('id', session.userId)
+      .select('id');
     if (error) throw new Error(error.message ?? 'Could not save your profile.');
+    // RLS can silently filter the update to zero rows; don't report success then.
+    if (!data?.length) throw new Error('Could not save your profile. Please try again.');
   }
 
   const nextProfile: UserProfile = {
