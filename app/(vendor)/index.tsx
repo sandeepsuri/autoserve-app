@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
@@ -111,9 +111,19 @@ export default function VendorDashboardScreen() {
             <Text style={styles.upNextTitle}>Up Next</Text>
             <Text style={styles.upNextSubtitle}>Next 3 appointments</Text>
           </View>
-          <View style={styles.upNextBadge}>
-            <Text style={styles.upNextBadgeText}>{nextBookings.length ? 'Live' : 'Clear'}</Text>
-          </View>
+          {nextBookings.length ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View schedule"
+              hitSlop={8}
+              onPress={() => openBookings({ view: 'schedule' })}
+              style={({ pressed }) => [styles.upNextLink, pressed && styles.upNextLinkPressed]}
+            >
+              <Text style={styles.upNextLinkText}>View schedule ›</Text>
+            </Pressable>
+          ) : !isLoading ? (
+            <Text style={styles.upNextStatus}>All clear</Text>
+          ) : null}
         </View>
 
         {isLoading ? (
@@ -251,17 +261,30 @@ const styles = StyleSheet.create({
     color: '#CBD5E1',
     marginTop: spacing.xs,
   },
-  upNextBadge: {
+  upNextLink: {
     borderRadius: radius.full,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
+    minHeight: 32,
+    justifyContent: 'center',
   },
-  upNextBadgeText: {
+  upNextLinkPressed: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  upNextLinkText: {
     fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.textInverse,
+  },
+  upNextStatus: {
+    fontFamily: 'PlusJakartaSans_600SemiBold',
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#CBD5E1',
+    paddingTop: spacing.xs,
   },
   upNextList: {
     gap: spacing.md,
