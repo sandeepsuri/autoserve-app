@@ -7,6 +7,10 @@ interface Props {
   vendors: VendorSummary[];
   height?: number;
   clientCoords?: { latitude: number; longitude: number } | null;
+  geocodedCoords?: { latitude: number; longitude: number } | null;
+  // Pins are native-only; accepted so callers share one prop contract.
+  selectedVendorId?: string | null;
+  onSelectVendor?: (vendorId: string) => void;
 }
 
 export function MapPreview({ vendors, height = 240 }: Props) {

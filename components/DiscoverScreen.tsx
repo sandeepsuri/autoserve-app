@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { EmptyState } from '@/components/EmptyState';
@@ -12,7 +12,7 @@ import { Screen } from '@/components/Screen';
 import { SectionHeader } from '@/components/SectionHeader';
 import { VendorCard } from '@/components/VendorCard';
 import { colors, spacing, typography } from '@/constants/theme';
-import { DEFAULT_NEARBY_RADIUS_MILES, rankVendorsForClient } from '@/lib/discovery-location';
+import { DEFAULT_NEARBY_RADIUS_MILES, prioritizeVendor, rankVendorsForClient } from '@/lib/discovery-location';
 import { sanitizeText } from '@/lib/validation';
 import { listVendors } from '@/lib/vendors';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -30,6 +30,7 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
   const [mobileOnly, setMobileOnly] = useState(false);
   const [minimumRating, setMinimumRating] = useState(0);
   const [withinRadius, setWithinRadius] = useState(true);
+  const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
   const clientCoords = useClientLocationStore((state) => state.coordinates);
 
   useFocusEffect(startClientLocationTracking);
@@ -49,7 +50,16 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
     () => rankVendorsForClient(matchingVendors, clientCoords, withinRadius ? DEFAULT_NEARBY_RADIUS_MILES : null),
     [matchingVendors, clientCoords, withinRadius],
   );
-  const featuredVendor = vendors[0];
+  // A pin tap pulls that vendor to the top of the results; the map keeps the
+  // ranked list so reordering never re-frames it.
+  const resultVendors = useMemo(() => prioritizeVendor(vendors, selectedVendorId), [vendors, selectedVendorId]);
+  const selectedVisible = Boolean(selectedVendorId) && resultVendors[0]?.id === selectedVendorId;
+  const featuredVendor = resultVendors[0];
+
+  // A new search or filter set starts from the nearest-first ordering again.
+  useEffect(() => {
+    setSelectedVendorId(null);
+  }, [query, mobileOnly, minimumRating, withinRadius]);
 
   return (
     <Screen>
@@ -110,11 +120,23 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
         ) : null}
       </View>
 
-      {view === 'map' ? <MapPreview vendors={vendors} clientCoords={clientCoords} /> : null}
+      {view === 'map' ? (
+        <MapPreview
+          vendors={vendors}
+          clientCoords={clientCoords}
+          selectedVendorId={selectedVendorId}
+          onSelectVendor={setSelectedVendorId}
+        />
+      ) : null}
 
       {featuredVendor && view === 'map' ? (
-        <Pressable onPress={() => router.push(`${shopRoute}/${featuredVendor.id}` as never)}>
-          <View style={styles.previewCard}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${featuredVendor.name}`}
+          onPress={() => router.push(`${shopRoute}/${featuredVendor.id}` as never)}
+        >
+          <View style={[styles.previewCard, selectedVisible && styles.previewCardSelected]}>
+            {selectedVisible ? <Text style={styles.previewEyebrow}>Selected on map</Text> : null}
             <Text style={styles.previewTitle}>{featuredVendor.name}</Text>
             <Text style={styles.previewMeta}>⭐ {featuredVendor.rating} · {featuredVendor.nextAvailable}</Text>
           </View>
@@ -128,11 +150,12 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
           title="Could not load shops"
           body={error instanceof Error ? error.message : 'Supabase did not return vendor data for this build.'}
         />
-      ) : vendors.length ? (
-        vendors.map((vendor) => (
+      ) : resultVendors.length ? (
+        resultVendors.map((vendor) => (
           <VendorCard
             key={vendor.id}
             vendor={vendor}
+            highlighted={selectedVisible && vendor.id === selectedVendorId}
             distanceMiles={vendor.distanceFromClientMiles}
             onPress={() => router.push(`${shopRoute}/${vendor.id}` as never)}
             onBook={() => router.push(`${shopRoute}/${vendor.id}` as never)}
@@ -215,6 +238,15 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: spacing.lg,
     gap: spacing.xs,
+  },
+  previewCardSelected: {
+    borderWidth: 2,
+    borderColor: colors.surfaceAccent,
+  },
+  previewEyebrow: {
+    ...typography.caption,
+    color: colors.surfaceAccent,
+    fontWeight: '700',
   },
   previewTitle: {
     ...typography.titleSm,

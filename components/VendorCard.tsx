@@ -13,14 +13,17 @@ interface Props {
   distanceMiles?: number | null;
   onPress?: () => void;
   onBook?: () => void;
+  /** Visually marks the card as the vendor picked on the map. */
+  highlighted?: boolean;
 }
 
-export function VendorCard({ vendor, distanceMiles, onPress, onBook }: Props) {
+export function VendorCard({ vendor, distanceMiles, onPress, onBook, highlighted }: Props) {
   return (
     <Pressable onPress={onPress}>
-      <AppCard style={styles.card}>
+      <AppCard style={[styles.card, highlighted && styles.cardHighlighted]}>
         <Image source={vendor.heroImage} style={styles.image} contentFit="cover" />
         <View style={styles.content}>
+          {highlighted ? <Text style={styles.selectedLabel}>Selected on map</Text> : null}
           {vendor.bookingModes?.includes('mobile') ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>Mobile Service Available</Text>
@@ -43,6 +46,15 @@ const styles = StyleSheet.create({
   card: {
     overflow: 'hidden',
     padding: 0,
+  },
+  cardHighlighted: {
+    borderWidth: 2,
+    borderColor: colors.surfaceAccent,
+  },
+  selectedLabel: {
+    ...typography.caption,
+    color: colors.surfaceAccent,
+    fontWeight: '700',
   },
   image: {
     width: '100%',

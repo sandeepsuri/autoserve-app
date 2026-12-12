@@ -92,6 +92,17 @@ export function rankVendorsForClient(
 }
 
 /**
+ * Moves the vendor picked on the map to the front of the results, keeping the
+ * rest in their ranked order. Unknown or missing ids leave the list untouched.
+ */
+export function prioritizeVendor<T extends { id: string }>(vendors: T[], selectedId: string | null | undefined): T[] {
+  if (!selectedId) return vendors;
+  const index = vendors.findIndex((vendor) => vendor.id === selectedId);
+  if (index <= 0) return vendors;
+  return [vendors[index], ...vendors.slice(0, index), ...vendors.slice(index + 1)];
+}
+
+/**
  * The client's position when known. Otherwise frames the vendors' own
  * locations, which is a browsing view and never stands in for the client.
  */
