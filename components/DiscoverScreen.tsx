@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { EmptyState } from '@/components/EmptyState';
 import { FilterChip } from '@/components/FilterChip';
@@ -13,6 +13,7 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { VendorCard } from '@/components/VendorCard';
 import { colors, spacing, typography } from '@/constants/theme';
 import { DEFAULT_NEARBY_RADIUS_MILES, prioritizeVendor, rankVendorsForClient } from '@/lib/discovery-location';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { sanitizeText } from '@/lib/validation';
 import { listVendors } from '@/lib/vendors';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -35,11 +36,16 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
 
   useFocusEffect(startClientLocationTracking);
 
-  const { data: matchingVendors = [], error, isLoading } = useQuery({
-    queryKey: ['vendors', query, mobileOnly, minimumRating],
+  const debouncedQuery = useDebouncedValue(query.trim(), 250);
+
+  const { data: matchingVendors = [], error, isLoading, isFetching } = useQuery({
+    queryKey: ['vendors', debouncedQuery, mobileOnly, minimumRating],
+    // Keep showing the last results while a new search loads, instead of
+    // flashing an empty "no shops" state on every keystroke.
+    placeholderData: keepPreviousData,
     queryFn: () =>
       listVendors({
-        query,
+        query: debouncedQuery,
         mobileOnly,
         minimumRating,
         category: 'all',
@@ -55,6 +61,19 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
   const resultVendors = useMemo(() => prioritizeVendor(vendors, selectedVendorId), [vendors, selectedVendorId]);
   const selectedVisible = Boolean(selectedVendorId) && resultVendors[0]?.id === selectedVendorId;
   const featuredVendor = resultVendors[0];
+
+  // Typing is pending until the debounce settles; fetching covers the request.
+  const searching = query.trim() !== debouncedQuery || isFetching;
+  const activeFilterLabels = [
+    query.trim() ? `"${query.trim()}"` : null,
+    mobileOnly ? 'Mobile Service' : null,
+    minimumRating ? `Rating ${minimumRating}+` : null,
+  ].filter((label): label is string => Boolean(label));
+  const clearFilters = () => {
+    setQuery('');
+    setMobileOnly(false);
+    setMinimumRating(0);
+  };
 
   // A new search or filter set starts from the nearest-first ordering again.
   useEffect(() => {
@@ -94,14 +113,31 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
 
       <LocationStatusBanner />
 
-      <TextInput
-        value={query}
-        onChangeText={(text) => setQuery(sanitizeText(text, 80))}
-        placeholder="Search shops, services, or mobile mechanics"
-        placeholderTextColor={colors.textTertiary}
-        style={styles.search}
-        maxLength={80}
-      />
+      <View style={styles.searchBox}>
+        <Ionicons name="search" size={18} color={colors.textTertiary} />
+        <TextInput
+          value={query}
+          onChangeText={(text) => setQuery(sanitizeText(text, 80))}
+          placeholder="Search shops, services, or mobile mechanics"
+          placeholderTextColor={colors.textTertiary}
+          style={styles.searchInput}
+          maxLength={80}
+          returnKeyType="search"
+          accessibilityLabel="Search vendors"
+        />
+        {searching ? (
+          <ActivityIndicator
+            size="small"
+            color={colors.surfaceAccent}
+            accessibilityLabel="Searching"
+            testID="discover-searching"
+          />
+        ) : query ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setQuery('')}>
+            <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
+          </Pressable>
+        ) : null}
+      </View>
 
       <View style={styles.inline}>
         <FilterChip label="Map View" active={view === 'map'} onPress={() => setView('map')} />
@@ -119,6 +155,17 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
           />
         ) : null}
       </View>
+
+      {activeFilterLabels.length ? (
+        <View style={styles.activeFilters} accessibilityLiveRegion="polite">
+          <Text style={styles.activeFiltersText} numberOfLines={2}>
+            {`${activeFilterLabels.length} ${activeFilterLabels.length === 1 ? 'filter' : 'filters'} active · ${activeFilterLabels.join(', ')}`}
+          </Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear all filters" hitSlop={8} onPress={clearFilters}>
+            <Text style={styles.activeFiltersClear}>Clear</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {view === 'map' ? (
         <MapPreview
@@ -143,9 +190,17 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
         </Pressable>
       ) : null}
 
-      <SectionHeader title="Available now" actionLabel={isLoading ? 'Loading...' : error ? 'Error' : `${vendors.length} results`} />
+      <SectionHeader
+        title="Available now"
+        actionLabel={isLoading ? 'Loading...' : error ? 'Error' : searching ? 'Searching...' : `${vendors.length} results`}
+      />
 
-      {error ? (
+      {isLoading ? (
+        <View style={styles.loadingRow} accessibilityRole="progressbar" accessibilityLabel="Loading shops">
+          <ActivityIndicator color={colors.surfaceAccent} />
+          <Text style={styles.loadingText}>Finding shops near you…</Text>
+        </View>
+      ) : error ? (
         <EmptyState
           title="Could not load shops"
           body={error instanceof Error ? error.message : 'Supabase did not return vendor data for this build.'}
@@ -218,15 +273,50 @@ const styles = StyleSheet.create({
     ...typography.bodyMd,
     color: colors.textSecondary,
   },
-  search: {
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     backgroundColor: colors.bgElevated,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.borderDefault,
     paddingHorizontal: spacing.lg,
+  },
+  searchInput: {
+    flex: 1,
     paddingVertical: spacing.lg,
     fontFamily: 'PlusJakartaSans_500Medium',
     color: colors.textPrimary,
+  },
+  activeFilters: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    backgroundColor: colors.surfaceSubtleOrange,
+    borderRadius: 14,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  activeFiltersText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    flex: 1,
+  },
+  activeFiltersClear: {
+    ...typography.labelMd,
+    color: colors.surfaceAccent,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.lg,
+  },
+  loadingText: {
+    ...typography.bodyMd,
+    color: colors.textSecondary,
   },
   inline: {
     flexDirection: 'row',

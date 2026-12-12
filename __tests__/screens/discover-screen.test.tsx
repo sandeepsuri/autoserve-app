@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 
 import { DiscoverScreen } from '@/components/DiscoverScreen';
@@ -112,5 +112,50 @@ describe('map pin selection', () => {
     fireEvent.press(screen.getByTestId('pin-v2'));
     fireEvent.press(screen.getByLabelText('Open Bravo Garage'));
     expect(mockPush).toHaveBeenCalledWith('/(client)/shop/v2');
+  });
+});
+
+describe('search feedback and active filters', () => {
+  it('debounces the query, shows a searching indicator, and keeps prior results while loading', async () => {
+    renderDiscover();
+    await screen.findByTestId('pin-v1');
+    let resolveSearch: (value: VendorSummary[]) => void = () => {};
+    (listVendors as jest.Mock).mockImplementationOnce(
+      () => new Promise<VendorSummary[]>((resolve) => { resolveSearch = resolve; }),
+    );
+
+    fireEvent.changeText(screen.getByLabelText('Search vendors'), 'Brav');
+    expect(screen.getByTestId('discover-searching')).toBeTruthy();
+    // Nothing fetched until typing settles.
+    expect(listVendors).toHaveBeenCalledTimes(1);
+
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(listVendors).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'Brav' }));
+    // Previous results stay on screen; no false empty state.
+    expect(screen.queryByText('No shops match these filters')).toBeNull();
+    expect(screen.getAllByText('Alpha Auto').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('discover-searching')).toBeTruthy();
+
+    await act(async () => { resolveSearch([VENDORS[1]]); });
+    // React Query batches notifications on a timer.
+    await act(async () => { jest.advanceTimersByTime(10); });
+    expect(screen.queryByTestId('discover-searching')).toBeNull();
+    expect(screen.queryByText('Alpha Auto')).toBeNull();
+    expect(screen.getByText('1 results')).toBeTruthy();
+  });
+
+  it('shows how many filters are active and clears them all', async () => {
+    renderDiscover();
+    await screen.findByTestId('pin-v1');
+    expect(screen.queryByLabelText('Clear all filters')).toBeNull();
+
+    fireEvent.press(screen.getByText('Mobile Service'));
+    fireEvent.press(screen.getByText('Rating 4.5+'));
+    expect(screen.getByText(/2 filters active/)).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Clear all filters'));
+    expect(screen.queryByText(/filters? active/)).toBeNull();
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(listVendors).toHaveBeenLastCalledWith(expect.objectContaining({ mobileOnly: false, minimumRating: 0 }));
   });
 });
