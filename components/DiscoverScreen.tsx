@@ -12,6 +12,7 @@ import { Screen } from '@/components/Screen';
 import { SectionHeader } from '@/components/SectionHeader';
 import { VendorCard } from '@/components/VendorCard';
 import { colors, spacing, typography } from '@/constants/theme';
+import { BOOKING_TYPE_LABELS } from '@/lib/booking-types';
 import { DEFAULT_NEARBY_RADIUS_MILES, prioritizeVendor, rankVendorsForClient } from '@/lib/discovery-location';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { sanitizeText } from '@/lib/validation';
@@ -29,6 +30,7 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
   const [view, setView] = useState<'map' | 'list'>('map');
   const [query, setQuery] = useState('');
   const [mobileOnly, setMobileOnly] = useState(false);
+  const [shopOnly, setShopOnly] = useState(false);
   const [minimumRating, setMinimumRating] = useState(0);
   const [withinRadius, setWithinRadius] = useState(true);
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
 
   const { data: matchingVendors = [], error, isLoading, isFetching } = useQuery({
-    queryKey: ['vendors', debouncedQuery, mobileOnly, minimumRating],
+    queryKey: ['vendors', debouncedQuery, mobileOnly, shopOnly, minimumRating],
     // Keep showing the last results while a new search loads, instead of
     // flashing an empty "no shops" state on every keystroke.
     placeholderData: keepPreviousData,
@@ -47,6 +49,7 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
       listVendors({
         query: debouncedQuery,
         mobileOnly,
+        shopOnly,
         minimumRating,
         category: 'all',
       }),
@@ -66,19 +69,21 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
   const searching = query.trim() !== debouncedQuery || isFetching;
   const activeFilterLabels = [
     query.trim() ? `"${query.trim()}"` : null,
-    mobileOnly ? 'Mobile Service' : null,
+    shopOnly ? BOOKING_TYPE_LABELS.shop : null,
+    mobileOnly ? BOOKING_TYPE_LABELS.mobile : null,
     minimumRating ? `Rating ${minimumRating}+` : null,
   ].filter((label): label is string => Boolean(label));
   const clearFilters = () => {
     setQuery('');
     setMobileOnly(false);
+    setShopOnly(false);
     setMinimumRating(0);
   };
 
   // A new search or filter set starts from the nearest-first ordering again.
   useEffect(() => {
     setSelectedVendorId(null);
-  }, [query, mobileOnly, minimumRating, withinRadius]);
+  }, [query, mobileOnly, shopOnly, minimumRating, withinRadius]);
 
   return (
     <Screen>
@@ -145,7 +150,8 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
       </View>
 
       <View style={styles.inline}>
-        <FilterChip label="Mobile Service" active={mobileOnly} onPress={() => setMobileOnly((value) => !value)} />
+        <FilterChip label={BOOKING_TYPE_LABELS.shop} active={shopOnly} onPress={() => setShopOnly((value) => !value)} />
+        <FilterChip label={BOOKING_TYPE_LABELS.mobile} active={mobileOnly} onPress={() => setMobileOnly((value) => !value)} />
         <FilterChip label="Rating 4.5+" active={minimumRating === 4.5} onPress={() => setMinimumRating((value) => (value === 4.5 ? 0 : 4.5))} />
         {clientCoords ? (
           <FilterChip

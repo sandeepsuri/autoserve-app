@@ -24,9 +24,18 @@ export function VendorCard({ vendor, distanceMiles, onPress, onBook, highlighted
         <Image source={vendor.heroImage} style={styles.image} contentFit="cover" />
         <View style={styles.content}>
           {highlighted ? <Text style={styles.selectedLabel}>Selected on map</Text> : null}
-          {vendor.bookingModes?.includes('mobile') ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>Mobile Service Available</Text>
+          {vendor.bookingModes?.length ? (
+            <View style={styles.badges}>
+              {vendor.bookingModes.includes('shop') ? (
+                <View style={[styles.badge, styles.badgeShop]}>
+                  <Text style={[styles.badgeText, styles.badgeShopText]}>Shop Location</Text>
+                </View>
+              ) : null}
+              {vendor.bookingModes.includes('mobile') ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>Mobile Service Available</Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
           <Text style={typography.titleSm}>{vendor.name}</Text>
@@ -65,6 +74,19 @@ const styles = StyleSheet.create({
   content: {
     padding: spacing.lg,
     gap: spacing.md,
+  },
+  badges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  badgeShop: {
+    backgroundColor: colors.bgBase,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+  },
+  badgeShopText: {
+    color: colors.textPrimary,
   },
   badge: {
     alignSelf: 'flex-start',

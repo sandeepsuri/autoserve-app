@@ -286,6 +286,8 @@ export interface BookingRecord {
 export interface DiscoveryFilters {
   query: string;
   mobileOnly: boolean;
+  /** Only vendors that currently take Shop Visits at a physical location. */
+  shopOnly: boolean;
   minimumRating: number;
   category: 'all' | ServiceCategory;
 }

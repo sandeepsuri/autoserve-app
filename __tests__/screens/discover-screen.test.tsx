@@ -158,4 +158,13 @@ describe('search feedback and active filters', () => {
     await act(async () => { jest.advanceTimersByTime(300); });
     expect(listVendors).toHaveBeenLastCalledWith(expect.objectContaining({ mobileOnly: false, minimumRating: 0 }));
   });
+
+  it('offers a Shop Visit filter next to Mobile Service and passes it to discovery', async () => {
+    renderDiscover();
+    await screen.findByTestId('pin-v1');
+    fireEvent.press(screen.getByText('Shop Visit'));
+    expect(screen.getByText(/1 filter active · Shop Visit/)).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(listVendors).toHaveBeenLastCalledWith(expect.objectContaining({ shopOnly: true, mobileOnly: false }));
+  });
 });
