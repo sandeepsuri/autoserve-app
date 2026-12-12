@@ -22,6 +22,9 @@ jest.mock('@/lib/bookings', () => ({
 jest.mock('@/lib/payments', () => ({ captureBookingPayment: jest.fn(), cancelBookingPayment: jest.fn() }));
 jest.mock('@/lib/vendor-payouts', () => ({ getCurrentVendorPayoutStatus: jest.fn().mockResolvedValue(null) }));
 jest.mock('@/lib/supabase', () => ({ isSupabaseConfigured: false }));
+jest.mock('@/store/useAuthStore', () => ({
+  useAuthStore: (selector: (state: unknown) => unknown) => selector({ session: { userId: 'owner-1' } }),
+}));
 
 const base: BookingRecord = {
   id: 'b1',

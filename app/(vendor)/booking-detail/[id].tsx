@@ -15,6 +15,7 @@ import { formatPhoneNumber } from '@/lib/format';
 import { captureBookingPayment, cancelBookingPayment } from '@/lib/payments';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { getCurrentVendorPayoutStatus } from '@/lib/vendor-payouts';
+import { useAuthStore } from '@/store/useAuthStore';
 
 export default function VendorBookingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,8 +32,9 @@ export default function VendorBookingDetailScreen() {
   // Registered clients' email/phone come from an ownership-checked RPC; guest
   // bookings already carry their own contact snapshot.
   const isGuest = booking?.bookingOrigin === 'guest';
+  const viewerId = useAuthStore((s) => s.session?.userId ?? 'anon');
   const { data: clientContact } = useQuery({
-    queryKey: ['booking-client-contact', id],
+    queryKey: ['booking-client-contact', viewerId, id],
     queryFn: () => getBookingClientContact(id),
     enabled: Boolean(id) && Boolean(booking) && !isGuest,
   });

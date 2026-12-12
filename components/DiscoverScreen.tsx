@@ -40,7 +40,7 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
 
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
 
-  const { data: matchingVendors = [], error, isLoading, isFetching } = useQuery({
+  const { data: matchingVendors = [], error, isLoading, isPlaceholderData } = useQuery({
     queryKey: ['vendors', debouncedQuery, mobileOnly, shopOnly, minimumRating],
     // Keep showing the last results while a new search loads, instead of
     // flashing an empty "no shops" state on every keystroke.
@@ -65,8 +65,9 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
   const selectedVisible = Boolean(selectedVendorId) && resultVendors[0]?.id === selectedVendorId;
   const featuredVendor = resultVendors[0];
 
-  // Typing is pending until the debounce settles; fetching covers the request.
-  const searching = query.trim() !== debouncedQuery || isFetching;
+  // Typing is pending until the debounce settles; placeholder data means the
+  // new search is in flight (background refetches don't count).
+  const searching = query.trim() !== debouncedQuery || isPlaceholderData;
   const activeFilterLabels = [
     query.trim() ? `"${query.trim()}"` : null,
     shopOnly ? BOOKING_TYPE_LABELS.shop : null,
@@ -83,7 +84,7 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
   // A new search or filter set starts from the nearest-first ordering again.
   useEffect(() => {
     setSelectedVendorId(null);
-  }, [query, mobileOnly, shopOnly, minimumRating, withinRadius]);
+  }, [debouncedQuery, mobileOnly, shopOnly, minimumRating, withinRadius]);
 
   return (
     <Screen>
@@ -137,7 +138,8 @@ export function DiscoverScreen({ shopRoute = '/(public)/shop' }: Props) {
             accessibilityLabel="Searching"
             testID="discover-searching"
           />
-        ) : query ? (
+        ) : null}
+        {query ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setQuery('')}>
             <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
           </Pressable>
