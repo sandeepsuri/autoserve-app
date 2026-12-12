@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -120,6 +120,12 @@ function relativeTime(iso: string): string {
   return `${d} day${d === 1 ? '' : 's'} ago`;
 }
 
+const STATUS_TABS: StatusTab[] = ['pending', 'confirmed', 'completed', 'cancelled'];
+
+function isStatusTab(value: unknown): value is StatusTab {
+  return typeof value === 'string' && (STATUS_TABS as string[]).includes(value);
+}
+
 const SECTION_LABELS: Record<StatusTab, string> = {
   pending: 'Pending review',
   confirmed: 'Confirmed bookings',
@@ -136,6 +142,42 @@ export default function VendorBookingsScreen() {
   const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
   const userId = useAuthStore((s) => s.session?.userId ?? 'anon');
+  // Deep-link params from the dashboard: ?status=pending jumps to that queue,
+  // ?view=schedule opens the schedule. `t` makes repeat taps re-trigger.
+  const params = useLocalSearchParams<{ status?: string; view?: string; t?: string }>();
+  const scrollRef = useRef<ScrollView>(null);
+  const queueAnchorY = useRef<number | null>(null);
+  const scrollToQueuePending = useRef(false);
+
+  const scrollToQueue = useCallback(() => {
+    if (queueAnchorY.current == null) {
+      // Queue not laid out yet (e.g. switching from Schedule); scroll once it is.
+      scrollToQueuePending.current = true;
+      return;
+    }
+    scrollToQueuePending.current = false;
+    scrollRef.current?.scrollTo({ y: Math.max(queueAnchorY.current - spacing.md, 0), animated: true });
+  }, []);
+
+  const showStatusQueue = useCallback((status: StatusTab) => {
+    setPrimaryView('queue');
+    setTab(status);
+    scrollToQueue();
+  }, [scrollToQueue]);
+
+  // The status chips unmount with the Schedule view, so their old position is stale.
+  useEffect(() => {
+    if (primaryView !== 'queue') queueAnchorY.current = null;
+  }, [primaryView]);
+
+  useEffect(() => {
+    if (isStatusTab(params.status)) {
+      showStatusQueue(params.status);
+    } else if (params.view === 'schedule') {
+      setPrimaryView('schedule');
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [params.status, params.view, params.t, showStatusQueue]);
 
   const { data: bookings = [], isLoading, error } = useQuery({
     queryKey: ['vendor-bookings', 'vendor', userId],
@@ -240,7 +282,7 @@ export default function VendorBookingsScreen() {
   };
 
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={typography.titleLg}>Bookings</Text>
@@ -265,14 +307,24 @@ export default function VendorBookingsScreen() {
           </View>
         </View>
         <View style={styles.metricStrip}>
-          <View style={styles.metric}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${pendingCount} pending. Show pending bookings`}
+            onPress={() => showStatusQueue('pending')}
+            style={({ pressed }) => [styles.metric, pressed && styles.metricPressed]}
+          >
             <Text style={styles.metricValue}>{pendingCount}</Text>
-            <Text style={styles.metricLabel}>Pending</Text>
-          </View>
-          <View style={[styles.metric, styles.metricBorder]}>
+            <Text style={styles.metricLabel}>Pending ›</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${confirmedCount} confirmed. Show confirmed bookings`}
+            onPress={() => showStatusQueue('confirmed')}
+            style={({ pressed }) => [styles.metric, styles.metricBorder, pressed && styles.metricPressed]}
+          >
             <Text style={styles.metricValue}>{confirmedCount}</Text>
-            <Text style={styles.metricLabel}>Confirmed</Text>
-          </View>
+            <Text style={styles.metricLabel}>Confirmed ›</Text>
+          </Pressable>
           <View style={[styles.metric, styles.metricBorder]}>
             <Text style={styles.metricValue}>{`$${Math.round(expectedEarnings)}`}</Text>
             <Text style={styles.metricLabel}>Expected</Text>
@@ -321,6 +373,11 @@ export default function VendorBookingsScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filtersRow}
+        testID="vendor-status-filters"
+        onLayout={(event) => {
+          queueAnchorY.current = event.nativeEvent.layout.y;
+          if (scrollToQueuePending.current) scrollToQueue();
+        }}
       >
         <FilterChip
           label="Pending"
@@ -832,6 +889,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.xs,
     alignItems: 'flex-start',
+  },
+  metricPressed: {
+    opacity: 0.7,
   },
   metricBorder: {
     borderLeftWidth: 1,

@@ -75,6 +75,11 @@ export default function VendorDashboardScreen() {
   const earnings = bookings.filter((booking) => booking.status !== 'cancelled').reduce((sum, booking) => sum + booking.total, 0);
   const nextBookings = useMemo(() => upcomingBookings(bookings, 3), [bookings]);
 
+  // `t` changes on every tap so the Bookings tab re-applies the jump even when
+  // it is already mounted with the same params.
+  const openBookings = (params: { status?: 'pending' | 'confirmed'; view?: 'schedule' }) =>
+    router.push({ pathname: '/(vendor)/bookings', params: { ...params, t: String(Date.now()) } });
+
   return (
     <Screen>
       <Text style={typography.titleLg}>Vendor dashboard</Text>
@@ -82,7 +87,21 @@ export default function VendorDashboardScreen() {
       <Text style={styles.subtitle}>Monitor upcoming work, earnings, and customer activity from one operational hub.</Text>
 
       <View style={styles.row}>
-        <StatCard label="Confirmed bookings" value={`${confirmed}`} helper={`${pending} pending review`} />
+        <StatCard
+          label="Pending review"
+          value={`${pending}`}
+          helper={pending ? 'Tap to review' : 'All caught up'}
+          accessibilityHint="Opens pending bookings"
+          onPress={() => openBookings({ status: 'pending' })}
+        />
+        <StatCard
+          label="Confirmed bookings"
+          value={`${confirmed}`}
+          accessibilityHint="Opens confirmed bookings"
+          onPress={() => openBookings({ status: 'confirmed' })}
+        />
+      </View>
+      <View style={styles.row}>
         <StatCard label="Earnings this week" value={`$${earnings.toFixed(0)}`} helper="+12% vs last week" />
       </View>
 
