@@ -44,9 +44,11 @@ export function SearchablePicker({
   // Set when an option was just picked so the trailing blur doesn't re-run validation.
   const justSelectedRef = useRef(false);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
     if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    if (selectResetTimerRef.current) clearTimeout(selectResetTimerRef.current);
   }, []);
 
   const hasError = Boolean(errorText);
@@ -67,6 +69,12 @@ export function SearchablePicker({
     setOpen(false);
     onBlur?.(val);
     Keyboard.dismiss();
+    // If the input wasn't focused no blur follows; don't let the flag swallow a later real blur.
+    if (selectResetTimerRef.current) clearTimeout(selectResetTimerRef.current);
+    selectResetTimerRef.current = setTimeout(() => {
+      selectResetTimerRef.current = null;
+      if (!blurTimerRef.current) justSelectedRef.current = false;
+    }, 300);
   };
 
   const handleBlur = () => {

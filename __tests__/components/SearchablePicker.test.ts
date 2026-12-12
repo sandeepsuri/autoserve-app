@@ -78,4 +78,21 @@ describe('selection followed by blur', () => {
     expect(onBlur).toHaveBeenCalledWith('Custom Make');
     await act(async () => { tree.unmount(); });
   });
+
+  it('still validates a later real blur when a pick happened without focus', async () => {
+    const onBlur = jest.fn();
+    let tree: ReturnType<typeof create>;
+    const props = { label: 'Make', value: '', options: [{ label: 'Honda' }], onChange: jest.fn(), onBlur };
+    await act(async () => { tree = create(React.createElement(SearchablePicker, props)); });
+    await act(async () => { tree.root.findByType(TextInput).props.onFocus(); });
+    await act(async () => { tree.root.findByProps({ accessibilityLabel: 'Select Honda' }).props.onPress(); });
+    // No blur arrives (input wasn't focused); the flag expires.
+    await act(async () => { jest.advanceTimersByTime(400); });
+    await act(async () => { tree.update(React.createElement(SearchablePicker, { ...props, value: '' })); });
+    await act(async () => { tree.root.findByType(TextInput).props.onBlur(); });
+    await act(async () => { jest.advanceTimersByTime(200); });
+    expect(onBlur).toHaveBeenLastCalledWith('');
+    expect(onBlur).toHaveBeenCalledTimes(2);
+    await act(async () => { tree.unmount(); });
+  });
 });

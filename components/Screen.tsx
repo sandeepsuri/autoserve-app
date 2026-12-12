@@ -10,7 +10,7 @@ interface Props {
   contentStyle?: StyleProp<ViewStyle>;
   refreshControl?: React.ReactElement<RefreshControlProps>;
   scrollRef?: React.Ref<ScrollView>;
-  /** Defaults to 'handled' so taps on inline dropdowns/buttons register while the keyboard is open. */
+  /** Use 'handled' on screens with inline dropdowns so option taps register while the keyboard is open. */
   keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
 }
 
@@ -20,7 +20,7 @@ export function Screen({
   contentStyle,
   refreshControl,
   scrollRef,
-  keyboardShouldPersistTaps = 'handled',
+  keyboardShouldPersistTaps = 'never',
 }: Props) {
   const content = scroll ? (
     <ScrollView
