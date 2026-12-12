@@ -40,3 +40,42 @@ it('keeps dependent steps disabled without showing loading or retry', async () =
   expect(tree.root.findAllByType(AppButton)).toHaveLength(0);
   await act(async () => { tree.unmount(); });
 });
+
+describe('selection followed by blur', () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  it('does not re-validate with the stale pre-selection value when the input blurs', async () => {
+    const onChange = jest.fn();
+    const onBlur = jest.fn();
+    let tree: ReturnType<typeof create>;
+    const props = { label: 'Make', value: 'Hon', options: [{ label: 'Honda' }, { label: 'Hyundai' }], onChange, onBlur };
+    await act(async () => { tree = create(React.createElement(SearchablePicker, props)); });
+    await act(async () => { tree.root.findByType(TextInput).props.onFocus(); });
+    await act(async () => { tree.root.findByProps({ accessibilityLabel: 'Select Honda' }).props.onPress(); });
+    // Parent re-renders with the selected value, then the TextInput blur fires.
+    await act(async () => { tree.update(React.createElement(SearchablePicker, { ...props, value: 'Honda' })); });
+    await act(async () => { tree.root.findByType(TextInput).props.onBlur(); });
+    await act(async () => { jest.advanceTimersByTime(200); });
+
+    expect(onChange).toHaveBeenCalledWith('Honda');
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expect(onBlur).toHaveBeenCalledWith('Honda');
+    expect(onBlur).not.toHaveBeenCalledWith('Hon');
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Select Honda' })).toHaveLength(0);
+    await act(async () => { tree.unmount(); });
+  });
+
+  it('reports the latest typed value on a plain blur', async () => {
+    const onBlur = jest.fn();
+    let tree: ReturnType<typeof create>;
+    const props = { label: 'Make', value: '', options: [{ label: 'Honda' }], onChange: jest.fn(), onBlur };
+    await act(async () => { tree = create(React.createElement(SearchablePicker, props)); });
+    await act(async () => { tree.root.findByType(TextInput).props.onFocus(); });
+    await act(async () => { tree.update(React.createElement(SearchablePicker, { ...props, value: 'Custom Make' })); });
+    await act(async () => { tree.root.findByType(TextInput).props.onBlur(); });
+    await act(async () => { jest.advanceTimersByTime(200); });
+    expect(onBlur).toHaveBeenCalledWith('Custom Make');
+    await act(async () => { tree.unmount(); });
+  });
+});
