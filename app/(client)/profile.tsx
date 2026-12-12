@@ -88,7 +88,7 @@ export default function ClientProfileScreen() {
           <View style={styles.readOnly}>
             <Text style={styles.readOnlyLabel}>Email</Text>
             <Text style={styles.readOnlyValue}>{session?.email}</Text>
-            <Text style={styles.readOnlyHint}>Email is tied to your sign-in and can't be changed here.</Text>
+            <Text style={styles.readOnlyHint}>Email is tied to your sign-in and can&apos;t be changed here.</Text>
           </View>
           {saveError ? <Text style={styles.error} accessibilityLiveRegion="polite">{saveError}</Text> : null}
           <View style={styles.actions}>

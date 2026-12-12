@@ -25,7 +25,7 @@ jest.mock('@/lib/supabase', () => ({ isSupabaseConfigured: false }));
 
 const base: BookingRecord = {
   id: 'b1',
-  bookingOrigin: 'authenticated',
+  bookingOrigin: 'client',
   clientId: 'client-1',
   clientName: 'Pat Lee',
   vendorId: 'vendor-1',
