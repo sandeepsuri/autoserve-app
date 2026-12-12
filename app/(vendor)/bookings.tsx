@@ -14,6 +14,7 @@ import { AdjustAvailabilityModal } from '@/components/AdjustAvailabilityModal';
 
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
+import { EarningsBreakdownSheet } from '@/components/EarningsBreakdownSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { FilterChip } from '@/components/FilterChip';
 import { Screen } from '@/components/Screen';
@@ -141,6 +142,7 @@ export default function VendorBookingsScreen() {
   const [scheduleRange, setScheduleRange] = useState<ScheduleRange>('day');
   const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
+  const [earningsOpen, setEarningsOpen] = useState(false);
   const userId = useAuthStore((s) => s.session?.userId ?? 'anon');
   // Deep-link params from the dashboard: ?status=pending jumps to that queue,
   // ?view=schedule opens the schedule. `t` makes repeat taps re-trigger.
@@ -240,9 +242,8 @@ export default function VendorBookingsScreen() {
   const payoutReady = !isSupabaseConfigured || vendorAvailability?.vendor?.stripeTransfersStatus === 'active';
 
   // Expected earnings: sum of total across pending + confirmed bookings
-  const expectedEarnings = bookings
-    .filter((b) => b.status === 'pending' || b.status === 'confirmed')
-    .reduce((sum, b) => sum + (b.total ?? 0), 0);
+  const expectedBookings = bookings.filter((b) => b.status === 'pending' || b.status === 'confirmed');
+  const expectedEarnings = expectedBookings.reduce((sum, b) => sum + (b.total ?? 0), 0);
 
   const moveScheduleWindow = (direction: -1 | 1) => {
     if (scheduleRange === 'day') {
@@ -325,10 +326,15 @@ export default function VendorBookingsScreen() {
             <Text style={styles.metricValue}>{confirmedCount}</Text>
             <Text style={styles.metricLabel}>Confirmed ›</Text>
           </Pressable>
-          <View style={[styles.metric, styles.metricBorder]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`$${Math.round(expectedEarnings)} expected. Show earnings breakdown`}
+            onPress={() => setEarningsOpen(true)}
+            style={({ pressed }) => [styles.metric, styles.metricBorder, pressed && styles.metricPressed]}
+          >
             <Text style={styles.metricValue}>{`$${Math.round(expectedEarnings)}`}</Text>
-            <Text style={styles.metricLabel}>Expected</Text>
-          </View>
+            <Text style={styles.metricLabel}>Expected ›</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -817,6 +823,13 @@ export default function VendorBookingsScreen() {
           onPress={() => setAvailabilityOpen(true)}
         />
       </View>
+
+      <EarningsBreakdownSheet
+        visible={earningsOpen}
+        onClose={() => setEarningsOpen(false)}
+        title="Expected earnings"
+        scopes={[{ key: 'expected', label: 'Expected', description: 'Pending and confirmed bookings', bookings: expectedBookings }]}
+      />
 
       {/* Adjust Availability modal — Ticket 2 */}
       <AdjustAvailabilityModal

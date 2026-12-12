@@ -164,3 +164,14 @@ describe('schedule calendar', () => {
     expect(within(grid).getByLabelText(/^Friday, January 1,/)).toBeTruthy();
   });
 });
+
+describe('expected earnings metric', () => {
+  it('opens a breakdown of pending and confirmed revenue by service', async () => {
+    renderScreen();
+    await screen.findByText('Client p1');
+    fireEvent.press(screen.getByLabelText('$160 expected. Show earnings breakdown'));
+    expect(screen.getByText('Expected earnings')).toBeTruthy();
+    expect(screen.getByTestId('earnings-total').props.children).toBe('$160.00');
+    expect(screen.getByLabelText('Oil change, $160.00, 2 bookings')).toBeTruthy();
+  });
+});

@@ -90,3 +90,35 @@ describe('Up Next header action', () => {
     expect(screen.queryByLabelText('View schedule')).toBeNull();
   });
 });
+
+describe('earnings breakdown', () => {
+  const tire = { serviceId: 'svc-tire', title: 'Tire rotation', category: 'tire' as const, price: 40, durationMinutes: 20 };
+  const oil = { serviceId: 'svc-oil', title: 'Oil change', category: 'oil' as const, price: 80, durationMinutes: 30 };
+
+  beforeEach(() => {
+    (listBookingsForVendorOwner as jest.Mock).mockResolvedValue([
+      booking('w1', { status: 'confirmed', services: [oil, tire], subtotal: 120, serviceFee: 14.4, total: 134.4 }),
+      booking('w2', { status: 'pending', services: [oil], subtotal: 80, serviceFee: 9.6, total: 89.6 }),
+      booking('x1', { status: 'cancelled', services: [oil], subtotal: 80, serviceFee: 9.6, total: 89.6 }),
+      // Previous week: only counted under "All time".
+      booking('old', { status: 'completed', appointmentDate: '2026-12-08', services: [tire], subtotal: 40, serviceFee: 4.8, total: 44.8 }),
+    ]);
+  });
+
+  it('counts only this week on the card and opens a per-service breakdown', async () => {
+    renderDashboard();
+    const card = await screen.findByLabelText('Earnings this week: $224');
+    expect(screen.getByText('2 bookings · See breakdown')).toBeTruthy();
+    expect(screen.queryByText('+12% vs last week')).toBeNull();
+
+    fireEvent.press(card);
+    expect(screen.getByTestId('earnings-total').props.children).toBe('$224.00');
+    expect(screen.getByLabelText('Oil change, $160.00, 2 bookings')).toBeTruthy();
+    expect(screen.getByLabelText('Tire rotation, $40.00, 1 booking')).toBeTruthy();
+    expect(screen.getByText('Booking fees')).toBeTruthy();
+
+    fireEvent.press(screen.getByText('All time'));
+    expect(screen.getByTestId('earnings-total').props.children).toBe('$268.80');
+    expect(screen.getByLabelText('Tire rotation, $80.00, 2 bookings')).toBeTruthy();
+  });
+});
