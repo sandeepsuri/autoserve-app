@@ -175,3 +175,12 @@ describe('expected earnings metric', () => {
     expect(screen.getByLabelText('Oil change, $160.00, 2 bookings')).toBeTruthy();
   });
 });
+
+describe('payout setup prompt', () => {
+  it('no longer interrupts the queue with a "Set up payouts" banner', async () => {
+    renderScreen();
+    await screen.findByText('Client p1');
+    expect(screen.queryByText('Payouts not set up')).toBeNull();
+    expect(screen.queryByText('Set up payouts')).toBeNull();
+  });
+});

@@ -24,7 +24,6 @@ import { bookingPaymentLabel, listBookingsForVendorOwner } from '@/lib/bookings'
 import { monthGridFor, WEEKDAY_LETTER_LABELS, WEEKDAY_SHORT_LABELS, weekDaysFor } from '@/lib/calendar';
 import { addDays, formatScheduledEST, startOfDay, toDateKey } from '@/lib/format';
 import { captureBookingPayment, cancelBookingPayment } from '@/lib/payments';
-import { isSupabaseConfigured } from '@/lib/supabase';
 import { getVendorForOwner } from '@/lib/vendor-admin';
 import { loadVendorAvailability } from '@/lib/vendor-availability';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -239,7 +238,6 @@ export default function VendorBookingsScreen() {
   const countOf = (s: StatusTab) => bookings.filter((b) => b.status === s).length;
   const pendingCount = countOf('pending');
   const confirmedCount = countOf('confirmed');
-  const payoutReady = !isSupabaseConfigured || vendorAvailability?.vendor?.stripeTransfersStatus === 'active';
 
   // Expected earnings: sum of total across pending + confirmed bookings
   const expectedBookings = bookings.filter((b) => b.status === 'pending' || b.status === 'confirmed');
@@ -338,20 +336,6 @@ export default function VendorBookingsScreen() {
         </View>
       </View>
 
-      {!payoutReady && pendingCount > 0 ? (
-        <AppCard style={styles.payoutGateCard}>
-          <Text style={styles.payoutGateTitle}>Payouts not set up</Text>
-          <Text style={styles.payoutGateBody}>
-            You can still accept bookings — clients will pay at the shop. Set up payouts to accept in-app payments.
-          </Text>
-          <AppButton
-            label="Set up payouts"
-            variant="accent"
-            style={styles.payoutGateButton}
-            onPress={() => router.push('/(vendor)/profile')}
-          />
-        </AppCard>
-      ) : null}
 
       <View style={styles.primaryToggle} accessibilityRole="tablist">
         {(['queue', 'schedule'] as PrimaryView[]).map((view) => {
@@ -922,21 +906,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 14,
     color: '#CBD5E1',
-  },
-  payoutGateCard: {
-    gap: spacing.xs,
-    borderColor: colors.danger,
-  },
-  payoutGateTitle: {
-    ...typography.labelLg,
-    color: colors.danger,
-  },
-  payoutGateBody: {
-    ...typography.bodyMd,
-    color: colors.textSecondary,
-  },
-  payoutGateButton: {
-    marginTop: spacing.sm,
   },
   primaryToggle: {
     minHeight: 48,
