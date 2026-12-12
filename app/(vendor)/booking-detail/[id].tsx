@@ -1,16 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, BackHandler, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { AppHeader } from '@/components/AppHeader';
-import { BookingSummaryCard } from '@/components/BookingSummaryCard';
+import { BookingSummaryCard, SummaryRow } from '@/components/BookingSummaryCard';
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import { colors, spacing, typography } from '@/constants/theme';
 import { STATUS_COLORS, STATUS_LABEL } from '@/lib/booking-status';
-import { bookingPaymentLabel, getBookingById, updateBookingStatus } from '@/lib/bookings';
+import { bookingPaymentLabel, getBookingById, getBookingClientContact, updateBookingStatus } from '@/lib/bookings';
+import { formatPhoneNumber } from '@/lib/format';
 import { captureBookingPayment, cancelBookingPayment } from '@/lib/payments';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { getCurrentVendorPayoutStatus } from '@/lib/vendor-payouts';
@@ -25,6 +26,15 @@ export default function VendorBookingDetailScreen() {
     queryKey: ['booking-detail', id],
     queryFn: () => getBookingById(id),
     enabled: Boolean(id),
+  });
+
+  // Registered clients' email/phone come from an ownership-checked RPC; guest
+  // bookings already carry their own contact snapshot.
+  const isGuest = booking?.bookingOrigin === 'guest';
+  const { data: clientContact } = useQuery({
+    queryKey: ['booking-client-contact', id],
+    queryFn: () => getBookingClientContact(id),
+    enabled: Boolean(id) && Boolean(booking) && !isGuest,
   });
 
   const { data: vendor } = useQuery({
@@ -97,6 +107,30 @@ export default function VendorBookingDetailScreen() {
     }
   };
 
+  const contactEmail = booking.guestEmail ?? clientContact?.email;
+  const contactPhone = booking.guestPhone ?? clientContact?.phone;
+  const openLink = (url: string) => {
+    Linking.openURL(url).catch(() => Alert.alert('Could not open', 'No app is available to handle this link.'));
+  };
+  const contactRows: SummaryRow[] = [
+    ...(contactEmail
+      ? [{
+          label: 'Email',
+          value: contactEmail,
+          onPress: () => openLink(`mailto:${contactEmail}`),
+          accessibilityLabel: `Email ${contactEmail}`,
+        }]
+      : []),
+    ...(contactPhone
+      ? [{
+          label: 'Phone',
+          value: formatPhoneNumber(contactPhone),
+          onPress: () => openLink(`tel:${contactPhone.replace(/[^\d+]/g, '')}`),
+          accessibilityLabel: `Call ${formatPhoneNumber(contactPhone)}`,
+        }]
+      : []),
+  ];
+
   const serviceRows = booking.services.map((s) => ({
     label: s.title,
     value: `$${s.price.toFixed(2)}`,
@@ -116,8 +150,7 @@ export default function VendorBookingDetailScreen() {
         title={booking.bookingOrigin === 'guest' ? 'Guest customer' : 'Customer'}
         rows={[
           { label: 'Name',    value: booking.clientName ?? '—' },
-          ...(booking.guestEmail ? [{ label: 'Email', value: booking.guestEmail }] : []),
-          ...(booking.guestPhone ? [{ label: 'Phone', value: booking.guestPhone }] : []),
+          ...contactRows,
           { label: 'Vehicle', value: booking.vehicleLabel ?? '—' },
           ...(booking.vehicleColor ? [{ label: 'Colour', value: booking.vehicleColor }] : []),
           ...(booking.vehiclePlate ? [{ label: 'License plate', value: booking.vehiclePlate }] : []),
