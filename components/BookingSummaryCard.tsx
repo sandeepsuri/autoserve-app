@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, spacing, typography } from '@/constants/theme';
 
@@ -6,7 +6,15 @@ import { AppCard } from './AppCard';
 
 interface Props {
   title: string;
-  rows: { label: string; value: string }[];
+  rows: SummaryRow[];
+}
+
+export interface SummaryRow {
+  label: string;
+  value: string;
+  /** Makes the value a link (e.g. call/email). */
+  onPress?: () => void;
+  accessibilityLabel?: string;
 }
 
 export function BookingSummaryCard({ title, rows }: Props) {
@@ -16,7 +24,19 @@ export function BookingSummaryCard({ title, rows }: Props) {
       {rows.map((row) => (
         <View style={styles.row} key={row.label}>
           <Text style={styles.label}>{row.label}</Text>
-          <Text style={styles.value}>{row.value}</Text>
+          {row.onPress ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={row.accessibilityLabel ?? `${row.label}: ${row.value}`}
+              onPress={row.onPress}
+              hitSlop={6}
+              style={styles.valueLink}
+            >
+              <Text style={[styles.value, styles.valueLinkText]}>{row.value}</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.value}>{row.value}</Text>
+          )}
         </View>
       ))}
     </AppCard>
@@ -41,5 +61,12 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     flexShrink: 1,
     textAlign: 'right',
+  },
+  valueLink: {
+    flexShrink: 1,
+  },
+  valueLinkText: {
+    color: colors.surfaceBrand,
+    textDecorationLine: 'underline',
   },
 });

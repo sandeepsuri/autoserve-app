@@ -9,11 +9,28 @@ interface Props {
   scroll?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
   refreshControl?: React.ReactElement<RefreshControlProps>;
+  scrollRef?: React.Ref<ScrollView>;
+  /** Use 'handled' on screens with inline dropdowns so option taps register while the keyboard is open. */
+  keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
 }
 
-export function Screen({ children, scroll = true, contentStyle, refreshControl }: Props) {
+export function Screen({
+  children,
+  scroll = true,
+  contentStyle,
+  refreshControl,
+  scrollRef,
+  keyboardShouldPersistTaps = 'never',
+}: Props) {
   const content = scroll ? (
-    <ScrollView style={styles.fill} contentContainerStyle={[styles.content, contentStyle]} showsVerticalScrollIndicator={false} refreshControl={refreshControl}>
+    <ScrollView
+      ref={scrollRef}
+      style={styles.fill}
+      contentContainerStyle={[styles.content, contentStyle]}
+      showsVerticalScrollIndicator={false}
+      refreshControl={refreshControl}
+      keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+    >
       {children}
     </ScrollView>
   ) : (

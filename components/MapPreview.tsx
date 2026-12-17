@@ -11,9 +11,13 @@ interface Props {
   height?: number;
   geocodedCoords?: Coordinates | null;
   clientCoords?: Coordinates | null;
+  /** Vendor whose pin is highlighted. */
+  selectedVendorId?: string | null;
+  /** Called when a vendor pin is tapped. */
+  onSelectVendor?: (vendorId: string) => void;
 }
 
-export function MapPreview({ vendors, height = 240, geocodedCoords, clientCoords }: Props) {
+export function MapPreview({ vendors, height = 240, geocodedCoords, clientCoords, selectedVendorId, onSelectVendor }: Props) {
   const mapRef = useRef<MapView>(null);
   const client = isValidCoordinates(clientCoords) ? clientCoords : null;
   const region = useMemo(
@@ -52,7 +56,18 @@ export function MapPreview({ vendors, height = 240, geocodedCoords, clientCoords
       {vendors.map((vendor) => {
         const markerCoords = geocodedCoords ?? (isValidCoordinates(vendor.coordinates) ? vendor.coordinates : null);
         if (!markerCoords) return null;
-        return <Marker key={vendor.id} coordinate={markerCoords} title={vendor.name} />;
+        const selected = vendor.id === selectedVendorId;
+        return (
+          <Marker
+            key={vendor.id}
+            identifier={vendor.id}
+            coordinate={markerCoords}
+            title={vendor.name}
+            pinColor={selected ? colors.surfaceAccent : undefined}
+            zIndex={selected ? 2 : 0}
+            onPress={() => onSelectVendor?.(vendor.id)}
+          />
+        );
       })}
       {client ? (
         <Marker identifier="client-location" coordinate={client} title="You are here" pinColor="blue" zIndex={1} />

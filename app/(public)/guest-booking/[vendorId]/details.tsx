@@ -133,7 +133,7 @@ export default function GuestBookingDetailsScreen() {
   const { total } = calculateBookingPrice(services.filter((service) => selectedServiceIds.includes(service.id)));
 
   return (
-    <Screen>
+    <Screen keyboardShouldPersistTaps="handled">
       <AppHeader title="Guest booking · Step 1 of 2" subtitle="No account or saved garage required. These details are used for this request only." fallbackHref={`/(public)/shop/${vendor.id}` as never} onBack={handleBack} />
       <View style={styles.progress}><View style={styles.progressActive} /><View style={styles.progressIdle} /></View>
       <AppCard style={styles.vendorCard}><Text style={typography.titleSm}>{vendor.name}</Text><Text style={styles.secondary}>{vendor.address}</Text></AppCard>

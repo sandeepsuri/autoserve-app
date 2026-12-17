@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -14,15 +14,16 @@ import { AdjustAvailabilityModal } from '@/components/AdjustAvailabilityModal';
 
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
+import { EarningsBreakdownSheet } from '@/components/EarningsBreakdownSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { FilterChip } from '@/components/FilterChip';
 import { Screen } from '@/components/Screen';
 import { colors, radius, shadows, spacing, typography } from '@/constants/theme';
 import { STATUS_COLORS, STATUS_LABEL } from '@/lib/booking-status';
 import { bookingPaymentLabel, listBookingsForVendorOwner } from '@/lib/bookings';
+import { monthGridFor, WEEKDAY_LETTER_LABELS, WEEKDAY_SHORT_LABELS, weekDaysFor } from '@/lib/calendar';
 import { addDays, formatScheduledEST, startOfDay, toDateKey } from '@/lib/format';
 import { captureBookingPayment, cancelBookingPayment } from '@/lib/payments';
-import { isSupabaseConfigured } from '@/lib/supabase';
 import { getVendorForOwner } from '@/lib/vendor-admin';
 import { loadVendorAvailability } from '@/lib/vendor-availability';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -73,13 +74,6 @@ function formatDayHeading(date: Date) {
   }).format(date);
 }
 
-function formatShortDay(date: Date) {
-  return new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    day: 'numeric',
-  }).format(date);
-}
-
 function formatMonthHeading(date: Date) {
   return new Intl.DateTimeFormat('en-US', {
     month: 'long',
@@ -105,12 +99,6 @@ function statusAccent(status: BookingRecord['status']) {
   return colors.textTertiary;
 }
 
-function weekStartFor(date: Date) {
-  const day = startOfDay(date);
-  const mondayOffset = (day.getDay() + 6) % 7;
-  return addDays(day, -mondayOffset);
-}
-
 // Derive initials from a display name, fallback to 'CL'
 function getInitials(name?: string): string {
   if (!name) return 'CL';
@@ -132,6 +120,12 @@ function relativeTime(iso: string): string {
   return `${d} day${d === 1 ? '' : 's'} ago`;
 }
 
+const STATUS_TABS: StatusTab[] = ['pending', 'confirmed', 'completed', 'cancelled'];
+
+function isStatusTab(value: unknown): value is StatusTab {
+  return typeof value === 'string' && (STATUS_TABS as string[]).includes(value);
+}
+
 const SECTION_LABELS: Record<StatusTab, string> = {
   pending: 'Pending review',
   confirmed: 'Confirmed bookings',
@@ -147,7 +141,44 @@ export default function VendorBookingsScreen() {
   const [scheduleRange, setScheduleRange] = useState<ScheduleRange>('day');
   const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
+  const [earningsOpen, setEarningsOpen] = useState(false);
   const userId = useAuthStore((s) => s.session?.userId ?? 'anon');
+  // Deep-link params from the dashboard: ?status=pending jumps to that queue,
+  // ?view=schedule opens the schedule. `t` makes repeat taps re-trigger.
+  const params = useLocalSearchParams<{ status?: string; view?: string; t?: string }>();
+  const scrollRef = useRef<ScrollView>(null);
+  const queueAnchorY = useRef<number | null>(null);
+  const scrollToQueuePending = useRef(false);
+
+  const scrollToQueue = useCallback(() => {
+    if (queueAnchorY.current == null) {
+      // Queue not laid out yet (e.g. switching from Schedule); scroll once it is.
+      scrollToQueuePending.current = true;
+      return;
+    }
+    scrollToQueuePending.current = false;
+    scrollRef.current?.scrollTo({ y: Math.max(queueAnchorY.current - spacing.md, 0), animated: true });
+  }, []);
+
+  const showStatusQueue = useCallback((status: StatusTab) => {
+    setPrimaryView('queue');
+    setTab(status);
+    scrollToQueue();
+  }, [scrollToQueue]);
+
+  // The status chips unmount with the Schedule view, so their old position is stale.
+  useEffect(() => {
+    if (primaryView !== 'queue') queueAnchorY.current = null;
+  }, [primaryView]);
+
+  useEffect(() => {
+    if (isStatusTab(params.status)) {
+      showStatusQueue(params.status);
+    } else if (params.view === 'schedule') {
+      setPrimaryView('schedule');
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [params.status, params.view, params.t, showStatusQueue]);
 
   const { data: bookings = [], isLoading, error } = useQuery({
     queryKey: ['vendor-bookings', 'vendor', userId],
@@ -191,12 +222,11 @@ export default function VendorBookingsScreen() {
   const scheduledBookings = useMemo(() => getScheduledBookings(bookings), [bookings]);
   const selectedDateKey = toDateKey(selectedDate);
   const dayAppointments = scheduledBookings.filter((entry) => entry.dateKey === selectedDateKey);
-  const weekStart = weekStartFor(selectedDate);
-  const weekDays = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
-  const monthDays = Array.from(
-    { length: new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate() },
-    (_, index) => new Date(selectedDate.getFullYear(), selectedDate.getMonth(), index + 1),
-  );
+  // Calendar weeks run Sunday → Saturday, matching the client booking calendar.
+  const weekDays = weekDaysFor(selectedDate);
+  const monthCells = monthGridFor(selectedDate);
+  const monthDays = monthCells.filter((cell) => cell.inMonth).map((cell) => cell.date);
+  const monthWeeks = Array.from({ length: monthCells.length / 7 }, (_, row) => monthCells.slice(row * 7, row * 7 + 7));
   const visibleScheduleCount =
     scheduleRange === 'day'
       ? dayAppointments.length
@@ -208,12 +238,10 @@ export default function VendorBookingsScreen() {
   const countOf = (s: StatusTab) => bookings.filter((b) => b.status === s).length;
   const pendingCount = countOf('pending');
   const confirmedCount = countOf('confirmed');
-  const payoutReady = !isSupabaseConfigured || vendorAvailability?.vendor?.stripeTransfersStatus === 'active';
 
   // Expected earnings: sum of total across pending + confirmed bookings
-  const expectedEarnings = bookings
-    .filter((b) => b.status === 'pending' || b.status === 'confirmed')
-    .reduce((sum, b) => sum + (b.total ?? 0), 0);
+  const expectedBookings = bookings.filter((b) => b.status === 'pending' || b.status === 'confirmed');
+  const expectedEarnings = expectedBookings.reduce((sum, b) => sum + (b.total ?? 0), 0);
 
   const moveScheduleWindow = (direction: -1 | 1) => {
     if (scheduleRange === 'day') {
@@ -253,7 +281,7 @@ export default function VendorBookingsScreen() {
   };
 
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={typography.titleLg}>Bookings</Text>
@@ -278,35 +306,36 @@ export default function VendorBookingsScreen() {
           </View>
         </View>
         <View style={styles.metricStrip}>
-          <View style={styles.metric}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${pendingCount} pending. Show pending bookings`}
+            onPress={() => showStatusQueue('pending')}
+            style={({ pressed }) => [styles.metric, pressed && styles.metricPressed]}
+          >
             <Text style={styles.metricValue}>{pendingCount}</Text>
-            <Text style={styles.metricLabel}>Pending</Text>
-          </View>
-          <View style={[styles.metric, styles.metricBorder]}>
+            <Text style={styles.metricLabel}>Pending ›</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${confirmedCount} confirmed. Show confirmed bookings`}
+            onPress={() => showStatusQueue('confirmed')}
+            style={({ pressed }) => [styles.metric, styles.metricBorder, pressed && styles.metricPressed]}
+          >
             <Text style={styles.metricValue}>{confirmedCount}</Text>
-            <Text style={styles.metricLabel}>Confirmed</Text>
-          </View>
-          <View style={[styles.metric, styles.metricBorder]}>
+            <Text style={styles.metricLabel}>Confirmed ›</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`$${Math.round(expectedEarnings)} expected. Show earnings breakdown`}
+            onPress={() => setEarningsOpen(true)}
+            style={({ pressed }) => [styles.metric, styles.metricBorder, pressed && styles.metricPressed]}
+          >
             <Text style={styles.metricValue}>{`$${Math.round(expectedEarnings)}`}</Text>
-            <Text style={styles.metricLabel}>Expected</Text>
-          </View>
+            <Text style={styles.metricLabel}>Expected ›</Text>
+          </Pressable>
         </View>
       </View>
 
-      {!payoutReady && pendingCount > 0 ? (
-        <AppCard style={styles.payoutGateCard}>
-          <Text style={styles.payoutGateTitle}>Payouts not set up</Text>
-          <Text style={styles.payoutGateBody}>
-            You can still accept bookings — clients will pay at the shop. Set up payouts to accept in-app payments.
-          </Text>
-          <AppButton
-            label="Set up payouts"
-            variant="accent"
-            style={styles.payoutGateButton}
-            onPress={() => router.push('/(vendor)/profile')}
-          />
-        </AppCard>
-      ) : null}
 
       <View style={styles.primaryToggle} accessibilityRole="tablist">
         {(['queue', 'schedule'] as PrimaryView[]).map((view) => {
@@ -334,6 +363,11 @@ export default function VendorBookingsScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filtersRow}
+        testID="vendor-status-filters"
+        onLayout={(event) => {
+          queueAnchorY.current = event.nativeEvent.layout.y;
+          if (scrollToQueuePending.current) scrollToQueue();
+        }}
       >
         <FilterChip
           label="Pending"
@@ -672,7 +706,7 @@ export default function VendorBookingsScreen() {
           ) : null}
 
           {!isLoading && !error && scheduleRange === 'week' ? (
-            <View style={styles.weekGrid}>
+            <View style={styles.weekGrid} testID="vendor-week-grid">
               {weekDays.map((date) => {
                 const key = toDateKey(date);
                 const dayItems = scheduledBookings.filter((entry) => entry.dateKey === key);
@@ -685,10 +719,14 @@ export default function VendorBookingsScreen() {
                       setSelectedDate(date);
                       setScheduleRange('day');
                     }}
+                    accessibilityLabel={`${formatDayHeading(date)}, ${dayItems.length} ${dayItems.length === 1 ? 'job' : 'jobs'}${pending ? `, ${pending} pending` : ''}`}
                     style={[styles.weekDay, active && styles.weekDayActive]}
                   >
                     <Text style={[styles.weekDayLabel, active && styles.weekDayLabelActive]}>
-                      {formatShortDay(date)}
+                      {WEEKDAY_SHORT_LABELS[date.getDay()]}
+                    </Text>
+                    <Text style={[styles.weekDayDate, active && styles.weekDayLabelActive]}>
+                      {date.getDate()}
                     </Text>
                     <Text style={[styles.weekDayCount, active && styles.weekDayCountActive]}>
                       {dayItems.length}
@@ -697,9 +735,7 @@ export default function VendorBookingsScreen() {
                       {dayItems.length === 1 ? 'job' : 'jobs'}
                     </Text>
                     {pending ? (
-                      <Text style={[styles.weekDayPending, active && styles.weekDayPendingActive]} numberOfLines={1}>
-                        {pending} pend.
-                      </Text>
+                      <View style={[styles.weekDayPendingDot, active && styles.weekDayPendingDotActive]} />
                     ) : null}
                   </Pressable>
                 );
@@ -708,38 +744,42 @@ export default function VendorBookingsScreen() {
           ) : null}
 
           {!isLoading && !error && scheduleRange === 'month' ? (
-            <View style={styles.monthGrid}>
-              {monthDays.map((date) => {
-                const key = toDateKey(date);
-                const dayItems = scheduledBookings.filter((entry) => entry.dateKey === key);
-                const pending = dayItems.filter((entry) => entry.booking.status === 'pending').length;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => {
-                      setSelectedDate(date);
-                      setScheduleRange('day');
-                    }}
-                    style={styles.monthDay}
-                  >
-                    <Text style={styles.monthDayNumber}>{date.getDate()}</Text>
-                    {dayItems.length ? (
-                      <View style={styles.monthDensity}>
-                        <Text style={styles.monthDensityText} numberOfLines={1}>
-                          {dayItems.length} {dayItems.length === 1 ? 'job' : 'jobs'}
-                        </Text>
-                        {pending ? (
-                          <Text style={styles.monthPendingText} numberOfLines={1}>
-                            {pending} pending
+            <View style={styles.monthGrid} testID="vendor-month-grid">
+              <View style={styles.monthRow}>
+                {WEEKDAY_LETTER_LABELS.map((label, index) => (
+                  <Text key={`${label}-${index}`} style={styles.monthHeaderCell}>{label}</Text>
+                ))}
+              </View>
+              {monthWeeks.map((week) => (
+                <View key={toDateKey(week[0].date)} style={styles.monthRow}>
+                  {week.map(({ date, inMonth }) => {
+                    const key = toDateKey(date);
+                    if (!inMonth) return <View key={key} style={[styles.monthDay, styles.monthDayOutside]} />;
+                    const dayItems = scheduledBookings.filter((entry) => entry.dateKey === key);
+                    const pending = dayItems.filter((entry) => entry.booking.status === 'pending').length;
+                    const active = key === selectedDateKey;
+                    return (
+                      <Pressable
+                        key={key}
+                        onPress={() => {
+                          setSelectedDate(date);
+                          setScheduleRange('day');
+                        }}
+                        accessibilityLabel={`${formatDayHeading(date)}, ${dayItems.length} ${dayItems.length === 1 ? 'job' : 'jobs'}${pending ? `, ${pending} pending` : ''}`}
+                        style={[styles.monthDay, active && styles.monthDayActive]}
+                      >
+                        <Text style={[styles.monthDayNumber, active && styles.monthDayNumberActive]}>{date.getDate()}</Text>
+                        {dayItems.length ? (
+                          <Text style={[styles.monthDensityText, active && styles.monthDayNumberActive]} numberOfLines={1}>
+                            {dayItems.length}
                           </Text>
                         ) : null}
-                      </View>
-                    ) : (
-                      <Text style={styles.monthEmpty}>-</Text>
-                    )}
-                  </Pressable>
-                );
-              })}
+                        {pending ? <View style={styles.monthPendingDot} /> : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
             </View>
           ) : null}
 
@@ -767,6 +807,13 @@ export default function VendorBookingsScreen() {
           onPress={() => setAvailabilityOpen(true)}
         />
       </View>
+
+      <EarningsBreakdownSheet
+        visible={earningsOpen}
+        onClose={() => setEarningsOpen(false)}
+        title="Expected earnings"
+        scopes={[{ key: 'expected', label: 'Expected', description: 'Pending and confirmed bookings', bookings: expectedBookings }]}
+      />
 
       {/* Adjust Availability modal — Ticket 2 */}
       <AdjustAvailabilityModal
@@ -840,6 +887,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
     alignItems: 'flex-start',
   },
+  metricPressed: {
+    opacity: 0.7,
+  },
   metricBorder: {
     borderLeftWidth: 1,
     borderLeftColor: 'rgba(255,255,255,0.12)',
@@ -856,21 +906,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 14,
     color: '#CBD5E1',
-  },
-  payoutGateCard: {
-    gap: spacing.xs,
-    borderColor: colors.danger,
-  },
-  payoutGateTitle: {
-    ...typography.labelLg,
-    color: colors.danger,
-  },
-  payoutGateBody: {
-    ...typography.bodyMd,
-    color: colors.textSecondary,
-  },
-  payoutGateButton: {
-    marginTop: spacing.sm,
   },
   primaryToggle: {
     minHeight: 48,
@@ -1056,20 +1091,20 @@ const styles = StyleSheet.create({
   },
   weekGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: 4,
   },
   weekDay: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    minWidth: 96,
-    minHeight: 112,
+    flex: 1,
+    minWidth: 0,
+    minHeight: 108,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.borderDefault,
     backgroundColor: colors.bgElevated,
-    padding: spacing.md,
-    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: 2,
+    alignItems: 'center',
+    gap: 2,
   },
   weekDayActive: {
     backgroundColor: colors.bgStrong,
@@ -1084,55 +1119,76 @@ const styles = StyleSheet.create({
   weekDayLabelActive: {
     color: colors.textInverse,
   },
+  weekDayDate: {
+    fontFamily: 'PlusJakartaSans_700Bold',
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.textPrimary,
+  },
   weekDayCount: {
     fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 28,
-    lineHeight: 32,
+    fontSize: 20,
+    lineHeight: 26,
     color: colors.textPrimary,
+    marginTop: spacing.xs,
   },
   weekDayCountActive: {
     color: colors.textInverse,
   },
   weekDayMeta: {
     fontFamily: 'PlusJakartaSans_500Medium',
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 10,
+    lineHeight: 13,
     color: colors.textSecondary,
   },
   weekDayMetaActive: {
     color: '#CBD5E1',
   },
-  weekDayPending: {
-    alignSelf: 'flex-start',
-    borderRadius: radius.full,
-    backgroundColor: colors.surfaceSubtleOrange,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 10,
-    lineHeight: 13,
-    color: colors.pending,
+  weekDayPendingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.pending,
+    marginTop: 2,
   },
-  weekDayPendingActive: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    color: colors.textInverse,
+  weekDayPendingDotActive: {
+    backgroundColor: colors.textInverse,
   },
   monthGrid: {
+    gap: 4,
+  },
+  monthRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: 4,
+  },
+  monthHeaderCell: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: 'PlusJakartaSans_700Bold',
+    fontSize: 11,
+    lineHeight: 14,
+    color: colors.textTertiary,
+    paddingBottom: 2,
   },
   monthDay: {
-    flexBasis: '21%',
-    flexGrow: 1,
-    minWidth: 72,
-    minHeight: 92,
+    flex: 1,
+    minWidth: 0,
+    minHeight: 56,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.borderDefault,
     backgroundColor: colors.bgElevated,
-    padding: spacing.sm,
-    gap: spacing.xs,
+    paddingVertical: 4,
+    alignItems: 'center',
+    gap: 2,
+  },
+  monthDayOutside: {
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
+  },
+  monthDayActive: {
+    backgroundColor: colors.bgStrong,
+    borderColor: colors.bgStrong,
   },
   monthDayNumber: {
     fontFamily: 'PlusJakartaSans_700Bold',
@@ -1140,8 +1196,8 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: colors.textPrimary,
   },
-  monthDensity: {
-    gap: 2,
+  monthDayNumberActive: {
+    color: colors.textInverse,
   },
   monthDensityText: {
     fontFamily: 'PlusJakartaSans_700Bold',
@@ -1149,17 +1205,11 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     color: colors.surfaceBrand,
   },
-  monthPendingText: {
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 10,
-    lineHeight: 13,
-    color: colors.pending,
-  },
-  monthEmpty: {
-    fontFamily: 'PlusJakartaSans_500Medium',
-    fontSize: 12,
-    lineHeight: 15,
-    color: colors.textTertiary,
+  monthPendingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.pending,
   },
 
   // Filters

@@ -176,7 +176,7 @@ export default function GarageEditScreen() {
   }
 
   return (
-    <Screen>
+    <Screen keyboardShouldPersistTaps="handled">
       <AppHeader
         title="Edit vehicle"
         subtitle="Search for your vehicle or update details manually."

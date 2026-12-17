@@ -13,13 +13,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppCard } from '@/components/AppCard';
 import { colors, radius, spacing, typography } from '@/constants/theme';
+import { WEEKDAY_LETTER_LABELS } from '@/lib/calendar';
 import {
   deriveAvailableSlots,
   formatTimeDisplay,
   useVendorAvailabilityStore,
 } from '@/store/useVendorAvailabilityStore';
 
-const MONTH_DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const MONTH_DAY_LABELS = WEEKDAY_LETTER_LABELS;
 
 type DayState = 'selected' | 'available' | 'limited' | 'closed' | 'blocked';
 
@@ -57,10 +58,9 @@ export function ChangeDateTab() {
     year: 'numeric',
   });
 
-  // Build calendar grid for the viewed month (Mon–Sun week start)
+  // Build calendar grid for the viewed month (Sun–Sat week start)
   const firstDay = new Date(viewYear, viewMonth, 1);
-  // 0=Sun in JS; we want Mon=0 for display
-  const startOffset = (firstDay.getDay() + 6) % 7; // Mon-based offset
+  const startOffset = firstDay.getDay(); // 0=Sun in JS, which is our first column
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
 
   // Pad with nulls for the first row
@@ -115,7 +115,7 @@ export function ChangeDateTab() {
           </Pressable>
         </View>
 
-        {/* Day-of-week headers (Mon–Sun) */}
+        {/* Day-of-week headers (Sun–Sat) */}
         <View style={styles.dayGrid}>
           {MONTH_DAY_LABELS.map((l, i) => (
             <View key={i} style={styles.dayHeaderCell}>

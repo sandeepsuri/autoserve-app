@@ -814,9 +814,6 @@ export default function VendorServicesScreen() {
             <Text style={screenStyles.pageTitle}>My services</Text>
             <Text style={screenStyles.pageSubtitle}>Manage what customers can book.</Text>
           </View>
-          <Pressable style={screenStyles.moreButton} accessibilityLabel="Catalogue settings">
-            <Text style={screenStyles.moreButtonDots}>•••</Text>
-          </Pressable>
         </View>
 
         {/* Stats row */}
@@ -971,23 +968,6 @@ const screenStyles = StyleSheet.create({
   pageSubtitle: {
     ...typography.bodyMd,
     color: colors.textSecondary,
-  },
-  moreButton: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    backgroundColor: colors.bgElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  moreButtonDots: {
-    fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 11,
-    color: colors.surfaceBrand,
-    letterSpacing: 1,
   },
   statsRow: {
     flexDirection: 'row',

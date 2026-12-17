@@ -25,11 +25,6 @@ jest.mock('@/lib/supabase', () => ({
   supabase: { auth: { signOut: jest.fn() } },
 }));
 
-jest.mock('@/lib/vendor-payouts', () => ({
-  getCurrentVendorPayoutStatus: jest.fn().mockResolvedValue({ stripeTransfersStatus: 'inactive' }),
-  startVendorPayoutOnboarding: jest.fn(),
-}));
-
 const supabaseSignOut = supabase!.auth.signOut as jest.Mock;
 const session = { userId: 'user-1', email: 'user@example.com' };
 

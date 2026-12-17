@@ -21,6 +21,7 @@ const VENDOR_PUBLIC_COLUMNS =
 const defaultFilters: DiscoveryFilters = {
   query: '',
   mobileOnly: false,
+  shopOnly: false,
   minimumRating: 0,
   category: 'all',
 };
@@ -74,10 +75,11 @@ function filterVendors(vendors: VendorSummary[], filters: DiscoveryFilters) {
       vendor.name.toLowerCase().includes(filters.query.toLowerCase()) ||
       vendor.description.toLowerCase().includes(filters.query.toLowerCase());
     const matchesMobile = !filters.mobileOnly || vendor.bookingModes?.includes('mobile');
+    const matchesShop = !filters.shopOnly || vendor.bookingModes?.includes('shop');
     const matchesRating = vendor.rating >= filters.minimumRating;
     const matchesCategory = filters.category === 'all' || vendor.serviceCategories.includes(filters.category);
 
-    return matchesQuery && matchesMobile && matchesRating && matchesCategory;
+    return matchesQuery && matchesMobile && matchesShop && matchesRating && matchesCategory;
   });
 }
 
