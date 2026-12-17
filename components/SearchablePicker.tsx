@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { colors, radius, spacing, typography } from '@/constants/theme';
@@ -38,6 +38,19 @@ export function SearchablePicker({
   onBlur,
 }: Props) {
   const [open, setOpen] = useState(false);
+  // Latest committed value, so the delayed blur never reports a stale (pre-selection) value.
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  // Set when an option was just picked so the trailing blur doesn't re-run validation.
+  const justSelectedRef = useRef(false);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    if (selectResetTimerRef.current) clearTimeout(selectResetTimerRef.current);
+  }, []);
+
   const hasError = Boolean(errorText);
 
   const lc = value.trim().toLowerCase();
@@ -50,16 +63,31 @@ export function SearchablePicker({
   const showDropdown = open && !disabled;
 
   const handleSelect = (val: string) => {
+    justSelectedRef.current = true;
+    valueRef.current = val;
     onChange(val);
     setOpen(false);
     onBlur?.(val);
+    Keyboard.dismiss();
+    // If the input wasn't focused no blur follows; don't let the flag swallow a later real blur.
+    if (selectResetTimerRef.current) clearTimeout(selectResetTimerRef.current);
+    selectResetTimerRef.current = setTimeout(() => {
+      selectResetTimerRef.current = null;
+      if (!blurTimerRef.current) justSelectedRef.current = false;
+    }, 300);
   };
 
   const handleBlur = () => {
     // delay so taps on dropdown items register before focus leaves
-    setTimeout(() => {
+    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    blurTimerRef.current = setTimeout(() => {
+      blurTimerRef.current = null;
       setOpen(false);
-      onBlur?.(value);
+      if (justSelectedRef.current) {
+        justSelectedRef.current = false;
+        return;
+      }
+      onBlur?.(valueRef.current);
     }, 150);
   };
 
@@ -74,6 +102,7 @@ export function SearchablePicker({
         value={value}
         onChangeText={(text) => {
           if (!disabled) {
+            justSelectedRef.current = false;
             onChange(text);
             setOpen(true);
           }
@@ -81,7 +110,10 @@ export function SearchablePicker({
         placeholder={disabled && disabledHelperText ? disabledHelperText : placeholder}
         placeholderTextColor={colors.textTertiary}
         editable={!disabled}
-        onFocus={() => { if (!disabled) setOpen(true); }}
+        onFocus={() => {
+          justSelectedRef.current = false;
+          if (!disabled) setOpen(true);
+        }}
         onBlur={handleBlur}
         style={[
           styles.input,

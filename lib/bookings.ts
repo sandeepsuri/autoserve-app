@@ -195,6 +195,34 @@ export async function getBookingById(bookingId: string): Promise<BookingRecord |
   return rowToRecord(data);
 }
 
+export interface BookingClientContact {
+  email?: string;
+  phone?: string;
+}
+
+/**
+ * Email/phone of the registered client on a booking, for the vendor that owns
+ * it. Backed by the `booking_client_contact` RPC, which enforces ownership
+ * server-side. Returns null when there is no client account (guest bookings
+ * carry their own contact fields), the caller isn't the owner, or the RPC
+ * isn't deployed yet — callers simply hide the rows.
+ */
+export async function getBookingClientContact(bookingId: string): Promise<BookingClientContact | null> {
+  if (!bookingId) return null;
+  if (!isSupabaseConfigured || !supabase) {
+    const demo = useDemoDataStore.getState();
+    const booking = demo.bookings.find((item) => item.id === bookingId);
+    const profile = booking?.clientId ? demo.profiles.find((item) => item.id === booking.clientId) : undefined;
+    return profile ? { email: profile.email || undefined, phone: profile.phone || undefined } : null;
+  }
+
+  const { data, error } = await supabase.rpc('booking_client_contact', { p_booking_id: bookingId });
+  if (error) return null;
+  const row = (Array.isArray(data) ? data[0] : data) as { email?: string | null; phone?: string | null } | null | undefined;
+  if (!row || (!row.email && !row.phone)) return null;
+  return { email: row.email ?? undefined, phone: row.phone ?? undefined };
+}
+
 // ─── Create (low-level) ───────────────────────────────────────────────────────
 
 export async function createBooking(input: Omit<BookingRecord, 'id' | 'createdAt'>): Promise<BookingRecord> {

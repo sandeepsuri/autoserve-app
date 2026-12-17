@@ -158,7 +158,7 @@ export default function GarageAddScreen() {
   const backHref = returnTo ?? '/(client)/vehicles';
 
   return (
-    <Screen>
+    <Screen keyboardShouldPersistTaps="handled">
       <AppHeader
         title="Add vehicle"
         subtitle="Search for your vehicle or enter it manually if it's not in the list."

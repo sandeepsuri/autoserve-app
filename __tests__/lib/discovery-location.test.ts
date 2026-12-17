@@ -188,3 +188,18 @@ describe('shouldRecenterMap', () => {
     expect(shouldRecenterMap(region(43.65), null)).toBe(false);
   });
 });
+
+describe('prioritizeVendor', () => {
+  const { prioritizeVendor } = jest.requireActual('@/lib/discovery-location');
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+
+  it('moves the selected vendor to the top and keeps the rest in ranked order', () => {
+    expect(prioritizeVendor(list, 'c').map((v: { id: string }) => v.id)).toEqual(['c', 'a', 'b', 'd']);
+  });
+
+  it('leaves the list untouched for no selection, the first vendor, or an unknown id', () => {
+    expect(prioritizeVendor(list, null)).toBe(list);
+    expect(prioritizeVendor(list, 'a')).toBe(list);
+    expect(prioritizeVendor(list, 'zzz')).toBe(list);
+  });
+});

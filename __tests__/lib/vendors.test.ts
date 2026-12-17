@@ -102,6 +102,25 @@ describe('listVendors — filtering', () => {
     expect(await listVendors({ mobileOnly: false })).toHaveLength(2);
   });
 
+  it('shopOnly keeps only vendors currently taking Shop Visits', async () => {
+    mockSupabaseRows([
+      makeVendor({ id: 'shop', bookingModes: ['shop'] }),
+      makeVendor({ id: 'both', bookingModes: ['shop', 'mobile'] }),
+      makeVendor({ id: 'mobile-only', bookingModes: ['mobile'] }),
+      makeVendor({ id: 'neither', bookingModes: [] }),
+    ]);
+    expect((await listVendors({ shopOnly: true })).map((v) => v.id)).toEqual(['shop', 'both']);
+  });
+
+  it('shopOnly and mobileOnly together require both booking modes', async () => {
+    mockSupabaseRows([
+      makeVendor({ id: 'shop', bookingModes: ['shop'] }),
+      makeVendor({ id: 'both', bookingModes: ['shop', 'mobile'] }),
+      makeVendor({ id: 'mobile-only', bookingModes: ['mobile'] }),
+    ]);
+    expect((await listVendors({ shopOnly: true, mobileOnly: true })).map((v) => v.id)).toEqual(['both']);
+  });
+
   it('minimumRating filters out vendors below the threshold', async () => {
     mockSupabaseRows([
       makeVendor({ id: 'v1', rating: 4.8 }),

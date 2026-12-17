@@ -13,17 +13,29 @@ interface Props {
   distanceMiles?: number | null;
   onPress?: () => void;
   onBook?: () => void;
+  /** Visually marks the card as the vendor picked on the map. */
+  highlighted?: boolean;
 }
 
-export function VendorCard({ vendor, distanceMiles, onPress, onBook }: Props) {
+export function VendorCard({ vendor, distanceMiles, onPress, onBook, highlighted }: Props) {
   return (
     <Pressable onPress={onPress}>
-      <AppCard style={styles.card}>
+      <AppCard style={[styles.card, highlighted && styles.cardHighlighted]}>
         <Image source={vendor.heroImage} style={styles.image} contentFit="cover" />
         <View style={styles.content}>
-          {vendor.bookingModes?.includes('mobile') ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>Mobile Service Available</Text>
+          {highlighted ? <Text style={styles.selectedLabel}>Selected on map</Text> : null}
+          {vendor.bookingModes?.length ? (
+            <View style={styles.badges}>
+              {vendor.bookingModes.includes('shop') ? (
+                <View style={[styles.badge, styles.badgeShop]}>
+                  <Text style={[styles.badgeText, styles.badgeShopText]}>Shop Location</Text>
+                </View>
+              ) : null}
+              {vendor.bookingModes.includes('mobile') ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>Mobile Service Available</Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
           <Text style={typography.titleSm}>{vendor.name}</Text>
@@ -44,6 +56,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     padding: 0,
   },
+  cardHighlighted: {
+    borderWidth: 2,
+    borderColor: colors.surfaceAccent,
+  },
+  selectedLabel: {
+    ...typography.caption,
+    color: colors.surfaceAccent,
+    fontWeight: '700',
+  },
   image: {
     width: '100%',
     height: 180,
@@ -53,6 +74,19 @@ const styles = StyleSheet.create({
   content: {
     padding: spacing.lg,
     gap: spacing.md,
+  },
+  badges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  badgeShop: {
+    backgroundColor: colors.bgBase,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+  },
+  badgeShopText: {
+    color: colors.textPrimary,
   },
   badge: {
     alignSelf: 'flex-start',

@@ -36,3 +36,12 @@ export function toDateKey(date: Date): string {
   const day = `${date.getDate()}`.padStart(2, '0');
   return `${date.getFullYear()}-${month}-${day}`;
 }
+
+/** Formats a stored phone number for display; 10-digit NANP numbers become (416) 555-0123. */
+export function formatPhoneNumber(value: string | null | undefined): string {
+  const raw = (value ?? '').trim();
+  const digits = raw.replace(/\D/g, '');
+  const local = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+  if (local.length === 10) return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
+  return raw;
+}

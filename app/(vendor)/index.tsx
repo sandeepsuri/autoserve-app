@@ -1,16 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
+import { EarningsBreakdownSheet, EarningsScope } from '@/components/EarningsBreakdownSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import { StatCard } from '@/components/StatCard';
 import { colors, radius, shadows, spacing, typography } from '@/constants/theme';
 import { STATUS_COLORS, STATUS_LABEL } from '@/lib/booking-status';
 import { listBookingsForVendorOwner } from '@/lib/bookings';
+import { bookingsInWeekOf } from '@/lib/earnings';
 import { formatScheduledEST } from '@/lib/format';
 import { useVendorIdentity } from '@/lib/use-vendor-identity';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -72,8 +74,22 @@ export default function VendorDashboardScreen() {
 
   const confirmed = bookings.filter((booking) => booking.status === 'confirmed').length;
   const pending = bookings.filter((booking) => booking.status === 'pending').length;
-  const earnings = bookings.filter((booking) => booking.status !== 'cancelled').reduce((sum, booking) => sum + booking.total, 0);
+  const [earningsOpen, setEarningsOpen] = useState(false);
+  // Earnings count every booking that hasn't been cancelled; "this week" is the
+  // Sunday–Saturday week of the appointment, matching the schedule calendar.
+  const earningBookings = useMemo(() => bookings.filter((booking) => booking.status !== 'cancelled'), [bookings]);
+  const weekBookings = useMemo(() => bookingsInWeekOf(earningBookings, new Date()), [earningBookings]);
+  const earnings = weekBookings.reduce((sum, booking) => sum + booking.total, 0);
+  const earningsScopes: EarningsScope[] = [
+    { key: 'week', label: 'This week', description: 'Appointments Sunday–Saturday, excluding cancelled', bookings: weekBookings },
+    { key: 'all', label: 'All time', description: 'All appointments, excluding cancelled', bookings: earningBookings },
+  ];
   const nextBookings = useMemo(() => upcomingBookings(bookings, 3), [bookings]);
+
+  // `t` changes on every tap so the Bookings tab re-applies the jump even when
+  // it is already mounted with the same params.
+  const openBookings = (params: { status?: 'pending' | 'confirmed'; view?: 'schedule' }) =>
+    router.push({ pathname: '/(vendor)/bookings', params: { ...params, t: String(Date.now()) } });
 
   return (
     <Screen>
@@ -82,8 +98,28 @@ export default function VendorDashboardScreen() {
       <Text style={styles.subtitle}>Monitor upcoming work, earnings, and customer activity from one operational hub.</Text>
 
       <View style={styles.row}>
-        <StatCard label="Confirmed bookings" value={`${confirmed}`} helper={`${pending} pending review`} />
-        <StatCard label="Earnings this week" value={`$${earnings.toFixed(0)}`} helper="+12% vs last week" />
+        <StatCard
+          label="Pending review"
+          value={`${pending}`}
+          helper={pending ? 'Tap to review' : 'All caught up'}
+          accessibilityHint="Opens pending bookings"
+          onPress={() => openBookings({ status: 'pending' })}
+        />
+        <StatCard
+          label="Confirmed bookings"
+          value={`${confirmed}`}
+          accessibilityHint="Opens confirmed bookings"
+          onPress={() => openBookings({ status: 'confirmed' })}
+        />
+      </View>
+      <View style={styles.row}>
+        <StatCard
+          label="Earnings this week"
+          value={`$${earnings.toFixed(0)}`}
+          helper={`${weekBookings.length} ${weekBookings.length === 1 ? 'booking' : 'bookings'} · See breakdown`}
+          accessibilityHint="Shows revenue by service"
+          onPress={() => setEarningsOpen(true)}
+        />
       </View>
 
       <View style={[styles.upNextCard, shadows.card]}>
@@ -92,9 +128,19 @@ export default function VendorDashboardScreen() {
             <Text style={styles.upNextTitle}>Up Next</Text>
             <Text style={styles.upNextSubtitle}>Next 3 appointments</Text>
           </View>
-          <View style={styles.upNextBadge}>
-            <Text style={styles.upNextBadgeText}>{nextBookings.length ? 'Live' : 'Clear'}</Text>
-          </View>
+          {nextBookings.length ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View schedule"
+              hitSlop={8}
+              onPress={() => openBookings({ view: 'schedule' })}
+              style={({ pressed }) => [styles.upNextLink, pressed && styles.upNextLinkPressed]}
+            >
+              <Text style={styles.upNextLinkText}>View schedule ›</Text>
+            </Pressable>
+          ) : !isLoading ? (
+            <Text style={styles.upNextStatus}>All clear</Text>
+          ) : null}
         </View>
 
         {isLoading ? (
@@ -171,6 +217,12 @@ export default function VendorDashboardScreen() {
       ) : (
         <EmptyState title="No bookings yet" body="Once customers begin submitting requests, today’s queue will appear here." />
       )}
+      <EarningsBreakdownSheet
+        visible={earningsOpen}
+        onClose={() => setEarningsOpen(false)}
+        title="Earnings"
+        scopes={earningsScopes}
+      />
     </Screen>
   );
 }
@@ -232,17 +284,30 @@ const styles = StyleSheet.create({
     color: '#CBD5E1',
     marginTop: spacing.xs,
   },
-  upNextBadge: {
+  upNextLink: {
     borderRadius: radius.full,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
+    minHeight: 32,
+    justifyContent: 'center',
   },
-  upNextBadgeText: {
+  upNextLinkPressed: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  upNextLinkText: {
     fontFamily: 'PlusJakartaSans_700Bold',
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.textInverse,
+  },
+  upNextStatus: {
+    fontFamily: 'PlusJakartaSans_600SemiBold',
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#CBD5E1',
+    paddingTop: spacing.xs,
   },
   upNextList: {
     gap: spacing.md,
